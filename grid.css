@@ -11,7 +11,7 @@
 .grid-ready{table-layout:fixed;width:max-content;min-width:100%}
 .grid-ready th,.grid-ready td{overflow:hidden;text-overflow:ellipsis;max-width:none}
 .grid-ready thead th{padding-right:1rem;user-select:none}
-.grid-ready thead th[draggable=true]{cursor:grab}
+.grid-ready thead th[data-reorderable]{cursor:grab;touch-action:none}
 .grid-ready thead th.drag-over{box-shadow:inset 3px 0 #185b40}
 .grid-ready thead th.dragging{opacity:.5}
 .grid-ready .sticky{width:156px}

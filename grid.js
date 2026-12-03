@@ -80,21 +80,52 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
   function action(label, fn) { const button = document.createElement('button'); button.type = 'button'; button.className = 'button'; button.textContent = label; button.addEventListener('click', fn); actions.append(button); }
   action('Show all', () => { hidden.clear(); render(); persist(); });
   action('Reset layout', () => { order = [...defaults]; hidden.clear(); for (const c of columns) widths[c.id] = c.width; render(); persist(); announce('Default column layout restored.'); });
-  let dragged = null;
   for (const c of columns) {
     const th = c.cell;
     th.dataset.column = c.id;
     const link = th.querySelector('a'); if (link) link.draggable = false;
     if (c.id !== 'record') {
-      th.draggable = true;
-      th.addEventListener('dragstart', event => {
-        if (event.target.closest('.column-resize')) { event.preventDefault(); return; }
-        dragged = c.id; event.dataTransfer.setData('text/plain', c.id); event.dataTransfer.effectAllowed = 'move'; th.classList.add('dragging');
+      th.dataset.reorderable = 'true';
+      th.draggable = false;
+      let ignoreClick = false;
+      th.addEventListener('click', event => {
+        if (ignoreClick) { event.preventDefault(); event.stopPropagation(); }
+      }, true);
+      th.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || event.target.closest('.column-resize')) return;
+        const startX = event.clientX, startY = event.clientY, pointerId = event.pointerId;
+        let moving = false, target = null;
+        const wrap = table.closest('.table-wrap');
+        function clearMarks() { columns.forEach(c => c.cell.classList.remove('drag-over')); }
+        function track(event) {
+          if (event.pointerId !== pointerId) return;
+          if (!moving && Math.hypot(event.clientX - startX, event.clientY - startY) < 8) return;
+          if (!moving) { moving = true; th.setPointerCapture(pointerId); th.classList.add('dragging'); }
+          event.preventDefault();
+          const bounds = wrap.getBoundingClientRect();
+          if (event.clientX > bounds.right - 25) wrap.scrollLeft += 14;
+          if (event.clientX < bounds.left + 25) wrap.scrollLeft -= 14;
+          const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('th[data-reorderable]');
+          clearMarks();
+          target = hit && header.contains(hit) && hit !== th ? hit.dataset.column : null;
+          if (target) known.get(target).cell.classList.add('drag-over');
+        }
+        function finish(event) {
+          if (event.pointerId !== pointerId) return;
+          document.removeEventListener('pointermove', track);
+          document.removeEventListener('pointerup', finish);
+          document.removeEventListener('pointercancel', finish);
+          th.classList.remove('dragging'); clearMarks();
+          if (moving) {
+            ignoreClick = true;
+            setTimeout(() => { ignoreClick = false; }, 300);
+            if (event.type !== 'pointercancel' && target) move(c.id, order.indexOf(target));
+          }
+        }
+        document.addEventListener('pointermove', track, {passive:false});
+        document.addEventListener('pointerup', finish);
+        document.addEventListener('pointercancel', finish);
       });
-      th.addEventListener('dragover', event => { if (dragged && dragged !== c.id) { event.preventDefault(); th.classList.add('drag-over'); event.dataTransfer.dropEffect = 'move'; } });
-      th.addEventListener('dragleave', () => th.classList.remove('drag-over'));
-      th.addEventListener('drop', event => { if (!dragged) return; event.preventDefault(); move(dragged, order.indexOf(c.id)); });
-      th.addEventListener('dragend', () => { dragged = null; columns.forEach(c => c.cell.classList.remove('dragging', 'drag-over')); });
       th.addEventListener('keydown', event => {
         if (event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key) && !event.target.closest('.column-resize')) { event.preventDefault(); move(c.id, order.indexOf(c.id) + (event.key === 'ArrowLeft' ? -1 : 1)); link?.focus(); }
       });
@@ -109,7 +140,7 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
       const start = event.clientX, width = widths[c.id];
       th.draggable = false; handle.setPointerCapture(event.pointerId); document.body.classList.add('resizing');
       function resize(event) { widths[c.id] = Math.max(64, Math.min(600, Math.round(width + event.clientX - start))); applyWidths(); }
-      function done() { handle.removeEventListener('pointermove', resize); handle.removeEventListener('pointerup', done); handle.removeEventListener('pointercancel', done); document.body.classList.remove('resizing'); th.draggable = c.id !== 'record'; persist(); }
+      function done() { handle.removeEventListener('pointermove', resize); handle.removeEventListener('pointerup', done); handle.removeEventListener('pointercancel', done); document.body.classList.remove('resizing'); th.draggable = false; persist(); }
       handle.addEventListener('pointermove', resize); handle.addEventListener('pointerup', done); handle.addEventListener('pointercancel', done);
     });
     handle.addEventListener('keydown', event => {
