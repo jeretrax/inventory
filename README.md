@@ -92,3 +92,14 @@ registration and deployment identity.
 
 The runtime grants template documents the intended database permissions.
 Verify existing PUBLIC/inherited cross-database grants before enabling traffic.
+
+### Grid display preferences
+
+Hardware, subscriptions, and reconciliation use a compact grid. Use **Fields** to
+show or hide columns, drag column headings to reorder them, and drag a heading's
+right edge to resize it. Clicking a heading still sorts the records. The Record
+column stays first and visible. The field chooser also offers left/right buttons;
+Alt+Left/Right on a heading moves it, and Left/Right on a resize handle adjusts its
+width. **Reset layout** restores the original column order, visibility, and widths.
+Layouts are saved per category in the current browser, including across sorting
+and filtering. Only column preferences are stored locally, not inventory records.

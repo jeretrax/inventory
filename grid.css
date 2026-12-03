@@ -1,0 +1,24 @@
+[hidden]{display:none!important}
+.grid-tools{display:flex;justify-content:flex-end;gap:.5rem;padding:.35rem .65rem;border-bottom:1px solid #dce6df;position:relative;z-index:5;background:white}
+.field-chooser summary{cursor:pointer;list-style:none;font-weight:650;font-size:.8rem}
+.field-chooser summary::-webkit-details-marker{display:none}
+.field-menu{position:absolute;right:.65rem;top:100%;width:21rem;max-width:calc(100vw - 2rem);max-height:60vh;overflow:auto;padding:.65rem;background:white;border:1px solid #a5b9ad;border-radius:.4rem;box-shadow:0 5px 18px #19352b26}
+.field-actions{display:flex;gap:.4rem;margin-bottom:.5rem;flex-wrap:wrap}
+.field-option{display:flex;align-items:center;gap:.35rem;min-height:1.8rem;border-bottom:1px solid #edf1ee}
+.field-option label{display:flex;align-items:center;gap:.35rem;flex:1;font-weight:500}
+.field-option input{margin:0}
+.field-option button{padding:.1rem .35rem;border:1px solid #c6d8cd;border-radius:.25rem;background:white;color:#224a39}
+.grid-ready{table-layout:fixed;width:max-content;min-width:100%}
+.grid-ready th,.grid-ready td{overflow:hidden;text-overflow:ellipsis;max-width:none}
+.grid-ready thead th{padding-right:1rem;user-select:none}
+.grid-ready thead th[draggable=true]{cursor:grab}
+.grid-ready thead th.drag-over{box-shadow:inset 3px 0 #185b40}
+.grid-ready thead th.dragging{opacity:.5}
+.grid-ready .sticky{width:156px}
+.grid-ready .sticky .button{min-height:0;padding:.15rem .3rem;font-size:.75rem}
+.grid-ready .clip{max-width:none}
+.column-resize{position:absolute;top:0;right:0;width:10px;height:100%;cursor:col-resize;touch-action:none;border-right:2px solid transparent;z-index:4}
+.column-resize:hover,.column-resize:focus-visible{border-color:#3b966e;background:#3b966e22}
+body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!important}
+.grid-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.panel:has(.grid-tools){overflow:visible}
