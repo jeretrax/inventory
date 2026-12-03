@@ -22,3 +22,13 @@
 body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!important}
 .grid-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .panel:has(.grid-tools){overflow:visible}
+.inline-message{padding:.45rem .65rem;background:#e9f3ed;color:#224a39;white-space:normal;font-size:.8rem}
+.inline-message.error{margin:0;border-radius:0;background:#fde7e4;color:#772d27}
+.inline-editing td,.inline-editing th{background:#f1f8f3!important}
+.inline-input,.inline-cell input[type=search]{width:100%;min-width:0;box-sizing:border-box;padding:.25rem .3rem;border:1px solid #7b9c89;border-radius:.2rem;font:inherit;background:white;color:#182b23}
+.inline-cell input[type=checkbox]{width:auto}
+.inline-cell input[type=search]{margin-bottom:.2rem}
+.inline-actions{display:flex;gap:.25rem;margin:.2rem 0}
+.inline-record-id{font-size:.7rem;display:block}
+.inline-full{font-size:.7rem}
+.inline-form{display:none}

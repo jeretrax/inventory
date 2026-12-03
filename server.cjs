@@ -1004,7 +1004,7 @@ function viewName(view){return {hardware:'Hardware inventory',subscriptions:'Sub
 function shell(view,title,detail,body,action=''){
  const nav=[['hardware','◫','Hardware'],['subscriptions','▤','Subscriptions'],['billing','▥','Reconciliation'],['guide','ⓘ','Start here']];
  const links=nav.map(([id,icon,name])=>'<a href="/'+id+'"'+(id===view?' aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span>'+name+'</a>').join('');
- return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Inventory and Purchasing</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/grid.css"><script src="/grid.js" defer></script></head><body><a class="skip" href="#main">Skip to contents</a><div class="shell"><aside class="sidebar"><a class="brand" href="/hardware"><span class="brand-mark" aria-hidden="true">IP</span><span>Inventory &amp; Purchasing<small>Purchasing workspace</small></span></a><nav aria-label="Workspace">'+links+'</nav><div class="account"><span class="avatar" aria-hidden="true">TC</span><span>Demo workspace<small>Synthetic records only</small></span></div></aside><main id="main" tabindex="-1"><header class="topbar"><span>Workspace / '+esc(viewName(view))+'</span><span class="data-label">Sample data · local only</span></header><div class="page"><div class="heading"><div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div>'+action+'</div>'+body+'</div></main></div></body></html>';
+ return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Inventory and Purchasing</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/grid.css"><script src="/grid.js" defer></script><script src="/inline.js" defer></script></head><body><a class="skip" href="#main">Skip to contents</a><div class="shell"><aside class="sidebar"><a class="brand" href="/hardware"><span class="brand-mark" aria-hidden="true">IP</span><span>Inventory &amp; Purchasing<small>Purchasing workspace</small></span></a><nav aria-label="Workspace">'+links+'</nav><div class="account"><span class="avatar" aria-hidden="true">TC</span><span>Demo workspace<small>Synthetic records only</small></span></div></aside><main id="main" tabindex="-1"><header class="topbar"><span>Workspace / '+esc(viewName(view))+'</span><span class="data-label">Sample data · local only</span></header><div class="page"><div class="heading"><div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div>'+action+'</div>'+body+'</div></main></div></body></html>';
 }
 function banner(u){const msg={saved:'Sample record saved. No invoice was posted.',created:'Sample record created. No external system was contacted.'}[u.searchParams.get('message')];return msg?'<p class="message" role="status">'+msg+'</p>':'';}
 function statusBadge(status){const kind=status==='99'?'exception':['1','2','5','6'].includes(status)?'warning':['0','4'].includes(status)?'neutral':'normal';return '<span class="status" data-kind="'+kind+'">'+esc(STATUS[status]?.[0]||status||'Unclassified')+'</span>';}
@@ -1040,10 +1040,19 @@ function listScreen(view,u,records){
  const body=rows.map(r=>'<tr><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+'</tr>').join('') || '<tr><td class="empty" colspan="'+(cols.length+1)+'">No matching sample records.</td></tr>';
  return shell(view,viewName(view),view==='hardware'?'Find and update purchases in the spreadsheet-style grid.':'Track renewals and compare actual usage with billed quantities.',banner(u)+cards+'<section class="panel">'+links+'<div class="panel-head"><h2>'+esc(cat)+' <span class="count">'+rows.length+' rows</span></h2>'+filter+'</div><div class="table-wrap" role="region" tabindex="0" aria-label="'+esc(cat)+' scrollable grid"><table aria-label="'+esc(cat)+' records"><thead><tr><th scope="col" class="sticky">Record</th>'+heads+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="footnote">Click a heading to sort. Drag headings to reorder, drag their right edges to resize, or use Fields to show and hide columns. Display choices are saved in this browser.</p></section>','<a class="button primary" href="'+esc(route('/record',{cat}))+'">+ Add sample record</a>');
 }
-function recordScreen(r,errors=[],isNew=false){
+function billToSelect(r,c,directory){
+ const value=cell(r,c.id), items=directory.items||[];
+ const stored=r.fields._autotaskBillToId;
+ const exact=items.filter(item=>item.name.toLowerCase()===value.toLowerCase());
+ const matched=items.find(item=>item.id===stored)||(exact.length===1?exact[0]:null);
+ const current=matched?'autotask:'+matched.id:'legacy';
+ return '<label>Bill to <small class="subtle">('+c.id+')</small><select name="billToCustomerId"'+(!directory.available?' disabled':'')+'>'+(!matched?'<option value="legacy" selected>'+esc(value?value+' (existing workbook value)':'Not assigned')+'</option>':'')+'<option value="none">Not assigned</option>'+items.map(item=>'<option value="autotask:'+esc(item.id)+'"'+(current==='autotask:'+item.id?' selected':'')+'>'+esc(item.name)+(item.number?' · '+esc(item.number):'')+'</option>').join('')+'</select>'+(!directory.available?'<small class="subtle">Autotask connection required to change Bill to.</small>':'')+'</label>';
+}
+function recordScreen(r,errors=[],isNew=false,directory={available:false,items:[]}){
  const sub=r.category===SUBS, view=sub?'subscriptions':'hardware';
  const error=errors.length?'<div class="error" role="alert"><strong>Check these fields:</strong><ul class="checklist">'+errors.map(m=>'<li>'+esc(m)+'</li>').join('')+'</ul></div>':'';
  const fields=SCHEMA[r.category].filter(c=>c.label!=='Status').map(c=>{
+   if(c.label==='Bill to')return billToSelect(r,c,directory);
    if(isSecret(c)||isCalculated(c))return '<label>'+esc(c.label)+'<input value="'+esc(displayVal(r,c))+'" disabled></label>';
    const typ=DATES.has(c.label)?'date':'text', attrs=MONEY.has(c.label)?' inputmode="decimal"':'';
    return '<label>'+esc(c.label)+' <small class="subtle">('+c.id+')</small><input type="'+typ+'" name="f_'+c.id+'" value="'+esc(cell(r,c.id))+'" maxlength="20000"'+attrs+'></label>';
@@ -1080,7 +1089,7 @@ function parseFields(form,r){
  return out;
 }
 async function readBody(req){let n=0;const chunks=[];for await(const x of req){n+=x.length;if(n>32768){const err=new Error('too large');err.status=413;throw err;}chunks.push(x);}return Buffer.concat(chunks).toString('utf8');}
-function createServer({initial,store,origin,accessToken,authMode='basic',tenantId,adminIds=[]}={}){
+function createServer({initial,store,origin,accessToken,authMode='basic',tenantId,adminIds=[],customerDirectory=require('./customers.cjs').createCustomerDirectory()}={}){
  const localRecords = structuredClone(initial ?? seed());
  const persistent = Boolean(store);
  const allowedOrigin = origin ? new URL(origin).origin : null;
@@ -1105,7 +1114,7 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
  }
  function send(res,code,str,ctype='text/html; charset=utf-8'){
   res.writeHead(code,{'Content-Type':ctype,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-   'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
+   'Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
   if (persistent && ctype.startsWith('text/html')) str=str
    .replaceAll('Demo workspace','Traxler inventory')
    .replaceAll('Synthetic records only','Living Inventory')
@@ -1139,7 +1148,7 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
    const records = store ? await store.list() : localRecords;
    if(req.method==='GET'){
      if(u.pathname==='/style.css') return send(res,200,CSS,'text/css; charset=utf-8');
-     if(u.pathname==='/grid.js'||u.pathname==='/grid.css') return send(res,200,require('node:fs').readFileSync(require('node:path').join(__dirname,u.pathname.slice(1)),'utf8'),u.pathname.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');
+     if(u.pathname==='/grid.js'||u.pathname==='/grid.css'||u.pathname==='/inline.js') return send(res,200,require('node:fs').readFileSync(require('node:path').join(__dirname,u.pathname.slice(1)),'utf8'),u.pathname.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');
 
      if(u.pathname==='/'||u.pathname==='/hardware'||u.pathname==='/subscriptions')return send(res,200,listScreen(u.pathname==='/subscriptions'?'subscriptions':'hardware',u,records));
      if(u.pathname==='/billing')return send(res,200,billingScreen(u,records));
@@ -1149,10 +1158,10 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
       : guide());
      if(u.pathname==='/record'){
        const id=u.searchParams.get('id'),cat=u.searchParams.get('cat');
-       if(id){const r=records.find(r=>r.id===id);return r?send(res,200,recordScreen(r)):issue(res,404,'Sample record not found.');}
+       if(id){const r=records.find(r=>r.id===id);return r?send(res,200,recordScreen(r,[],false,await customerDirectory.list())):issue(res,404,'Sample record not found.');}
        if(!CATEGORIES.includes(cat))return issue(res,400,'Choose a valid workbook category.');
        const r=mkRecord(cat,0,{},{id:'',status:'1',routing:cat===SUBS?'':'office'});
-       return send(res,200,recordScreen(r,[],true));
+       return send(res,200,recordScreen(r,[],true,await customerDirectory.list()));
      }
      return issue(res,404,'Page not found.');
    }
@@ -1167,7 +1176,19 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
    if(store && id && form.get('version')!==prior.version) return issue(res,409,'Record changed in another session. Reload it before saving.');
    const r=parseFields(form,prior);
    const errors=validateEdit(r, idx<0?null:prior);
-   if(errors.length){if(!Object.hasOwn(STATUS,r.status))r.status='1';return send(res,422,recordScreen(r,errors,idx<0));}
+   const billColumn=SCHEMA[cat].find(c=>c.label==='Bill to');
+   if(billColumn){
+     const choice=form.get('billToCustomerId');
+     if(form.has('f_'+billColumn.id)&&cell(r,billColumn.id)!==cell(prior,billColumn.id)) errors.push('Bill to: choose an existing Autotask customer.');
+     if(choice==='none'){delete r.fields[billColumn.id];delete r.fields._autotaskBillToId;}
+     else if(choice&&choice!=='legacy'){
+       const directory=await customerDirectory.list();
+       const customer=directory.available&&directory.items.find(item=>'autotask:'+item.id===choice);
+       if(!customer)errors.push('Bill to: the Autotask customer is unavailable. Reopen the row after the customer connection is restored.');
+       else{r.fields[billColumn.id]=customer.name;r.fields._autotaskBillToId=customer.id;}
+     }
+   }
+   if(errors.length){if(!Object.hasOwn(STATUS,r.status))r.status='1';return send(res,422,recordScreen(r,errors,idx<0,await customerDirectory.list()));}
    if(idx<0) r.id=(persistent?'INV-':'DEMO-')+randomUUID();
    if(store) await store.save(r,idx<0?null:prior);
    else if(idx<0) records.push(r); else records[idx]=r;

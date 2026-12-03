@@ -1,105 +1,58 @@
 # Inventory and Purchasing
 
-Inventory grids, subscription records, and billing-reference review. The grid column
-mapping comes from `schema.json`. The confirmed source workbook is
-`TC - Living Inventory.xlsx` in the private SharePoint Accounting / Inventory folder.
+A compact inventory and subscription editor with optional PostgreSQL persistence.
+Run with Node.js 22+: `npm ci`, `npm test`, and `npm start`. The default is a local,
+synthetic demonstration. Real records and credentials must stay outside this public
+repository.
 
-## Run
+## Grid controls
 
-Use Node.js 22 or newer. Run `npm ci`, `npm test`, and `npm start`.
-The default mode is the local synthetic demonstration at http://127.0.0.1:3000.
+Use **Fields** to show or hide columns, drag headings to reorder them, and drag
+heading edges to resize. Clicking a heading sorts. Column preferences are saved
+per category in the browser, without inventory data. Reset layout restores the
+default view. Keyboard alternatives are available through the field chooser and
+resize handles.
 
-For the imported PostgreSQL records, set these environment variables before starting:
+Click **Edit** to edit a row in place. Save commits changed cells; Cancel or Escape
+restores the row. Tab moves through visible inputs, and Ctrl+Enter saves. Full
+details opens the separate editor for other fields. Validation failures retain the
+draft; stale updates require reopening the record. Partial saves preserve hidden
+and unchanged fields and the invoice-review state.
 
-- `INVENTORY_STORAGE=postgres`
-- `PGHOST` to the existing PostgreSQL server hostname
-- `PGDATABASE=inventory`
-- `PGUSER` to the authorized database login or managed identity role
-- `PGPASSWORD` through the hosting secret store, or `PGAUTH=managed-identity`
-- `AZURE_CLIENT_ID` only for a selected user-assigned managed identity
-- `PGSSLROOTCERT` optionally points to a trusted CA PEM file
+## Storage and access
 
-TLS certificate verification is enabled. `PGSSLMODE=disable` is available for a
-local test database. The login needs SELECT, INSERT, and UPDATE on
-`inventory.records`. Provision the managed identity as a database role separately.
+`INVENTORY_STORAGE=postgres` enables PostgreSQL. Configure standard `PGHOST`,
+`PGDATABASE`, and `PGUSER` settings with a private secret or managed identity.
+TLS certificate verification is enabled by default. The schema template is in
+`db/001-inventory-schema.sql`. Provision application table permissions separately.
 
-The installed schema is in `db/001-inventory-schema.sql`. The app verifies that
-the records table can be read at startup. The real workbook import SQL and the
-workbook stay in private SharePoint. Imported partial records retain their
-values, source references, and unresolved fulfillment routes. Changing a
-lifecycle status or route validates the full record. Unrelated edits can retain
-existing validation gaps, while changed date and money fields are validated.
-
-The server reads records for each request and writes parameterized INSERT/UPDATE
-statements. Each edit carries PostgreSQL's row version. A competing update causes
-HTTP 409 and requires reloading. Edits survive restart. Source import provenance
-remains in `inventory.import_sources`.
-
-The workbook's 3CX Licenses worksheet appears as Subscriptions. License-key
-values were omitted from the import and the prototype continues to disable that
-field. Usage quantities have separate detail fields. Stored price remains
-separate from the existing cost-derived estimate.
-
-## Hosted configuration
-
-A Dockerfile is included. Set `APP_ORIGIN` to the exact external HTTPS origin.
-This enables listening on 0.0.0.0, requires PostgreSQL mode, and requires
-`INVENTORY_ACCESS_TOKEN` of at least 24 characters from the hosting secret store.
-The browser prompts for username `inventory` and that token as the password.
-Keep the service behind the existing private network and HTTPS termination.
-This shared credential is interim app access, with no per-user audit attribution.
-
-The app does not trust arbitrary Host headers and rejects cross-origin writes.
-The `/health` route checks PostgreSQL and uses the same access requirement.
-Configure a TCP container probe when an unauthenticated health probe is required.
-SIGTERM/SIGINT close the server and pool. Azure resource creation, identity grants,
-network connectivity, and the deployment target must be configured in the hosting
-environment. There is no automated deployment workflow in this repository.
-
-## Verification
-
-`npm test` runs the original HTTP workflow checks and PostgreSQL-backed tests using
-PGlite. They cover schema loading, persisted edits after database and server
-restart, preservation of imported notes, date rendering, stale-write conflicts,
-and hosted access checks. Live Azure connectivity needs verification on deployment.
-
-`fixtures.json` contains only fictional demonstration records. No real workbook
-records, license keys, or database credentials belong in this repository.
-
-## WAYWO deployment pattern
-
-Inventory is being provisioned in the existing WAYWO Container Apps environment
-and registry. `ops/bootstrap-azure.sh` creates an app with ingress disabled and
-an unprivileged system identity for subsequent runtime setup.
-
-The production workflow follows Accounting's GitHub OIDC / ACR build / Container
-App update pattern. Its production environment variables are
-`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
-`AZURE_ACR_NAME`, `AZURE_ACR_LOGIN_SERVER`, `AZURE_RESOURCE_GROUP`, and
-`AZURE_CONTAINER_APP_NAME`. A dedicated deployment identity and repository
-federation must be configured before the workflow can run.
-
-For Entra sign-in, configure Container Apps authentication to require the
-dedicated single-tenant Inventory registration, then set
+For hosting, set an exact HTTPS `APP_ORIGIN`. Configure either a private
+`INVENTORY_ACCESS_TOKEN` or platform-backed Entra authentication with
 `INVENTORY_AUTH_MODE=entra`, `INVENTORY_TENANT_ID`, and
-`INVENTORY_ADMIN_OBJECT_IDS`. The app validates the tenant and administrator
-claims supplied by Container Apps authentication. This mode requires the
-Container Apps platform and platform authentication, which strips external
-identity headers. Keep ingress disabled until both platform authentication and
-the allowlist are configured. It replaces the interim Basic access mode for
-this Azure deployment. The database identity remains separate from the sign-in
-registration and deployment identity.
+`INVENTORY_ADMIN_OBJECT_IDS`. Entra mode requires Azure Container Apps platform
+authentication. Never expose the app without the appropriate authentication layer.
+Cross-origin writes are rejected. TCP probes can be used for container health.
+Runtime and deployment values belong in private infrastructure configuration.
 
-The runtime grants template documents the intended database permissions.
-Verify existing PUBLIC/inherited cross-database grants before enabling traffic.
+## Optional customer directory
 
-### Grid display preferences
+Bill to uses existing Autotask customers. Configure `AUTOTASK_USERNAME`,
+`AUTOTASK_SECRET`, and `AUTOTASK_INTEGRATION_CODE` using a private secret store
+and a read-only API account. The adapter discovers the API zone, reads company
+type metadata, and caches active customer names and IDs for five minutes. Set
+`AUTOTASK_INTERNAL_COMPANY_ID` and/or `AUTOTASK_INTERNAL_COMPANY_NAME` privately
+to identify and label the internal account from an actual source record. The
+adapter does not fabricate customer records. Search filters the dropdown; new
+assignments require a validated source ID, retained as `_autotaskBillToId` in the
+record's JSON fields.
 
-Hardware, subscriptions, and reconciliation use a compact grid. Use **Fields** to
-show or hide columns, drag column headings to reorder them, and drag a heading's
-right edge to resize it. Clicking a heading still sorts the records. The Record
-column stays first and visible. The field chooser also offers left/right buttons;
-Alt+Left/Right on a heading moves it, and Left/Right on a resize handle adjusts its
-width. **Reset layout** restores the original column order, visibility, and widths.
-Layouts are saved per category in the current browser, including across sorting
-and filtering. Only column preferences are stored locally, not inventory records.
+Without a working directory connection, Bill to is read-only and preserves the
+current value. Other row fields remain editable. Test the actual integration
+before claiming live customer synchronization; mocked API tests cover adapter
+behavior only. Credentials never reach the browser.
+
+## Validation
+
+`npm test` covers HTTP workflows, PostgreSQL persistence and stale saves, access
+controls, partial row saves, constrained customer choices, and mocked directory
+reads. Browser verification is also required for interactive grid controls.
