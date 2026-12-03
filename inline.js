@@ -40,7 +40,7 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
         const id = header.dataset.column, cell = cells.get(id);
         if (!cell || cell.hidden || id === 'record') continue;
         const label = header.querySelector('a')?.textContent.replace(/\s*[↑↓]$/, '').trim() || header.childNodes[0]?.textContent.trim();
-        const name = billing ? ops[label] : label === 'Status' ? 'status' : label === 'Bill to' ? 'billToCustomerId' : 'f_' + id;
+        const name = billing ? ops[label] : label === 'Status' ? 'status' : label === 'Bill to' && source.elements.namedItem('billToCustomerId') ? 'billToCustomerId' : 'f_' + id;
         const original = name && source.elements.namedItem(name);
         if (!original || original.disabled || original.readOnly) continue;
         const control = original.cloneNode(true); control.value = original.value;

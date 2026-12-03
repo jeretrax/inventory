@@ -11,7 +11,8 @@ function createCustomerDirectory({env=process.env,fetcher=fetch}={}) {
     return response.json();
   }
   async function refresh() {
-    if(!username||!secret||!code) return {available:false,items:[],message:'Autotask customer connection is not configured. Existing Bill to values are preserved.'};
+    if(env.INVENTORY_BILL_TO_DIRECTORY!=='true')return {enabled:false,available:false,items:[]};
+    if(!username||!secret||!code) return {enabled:true,available:false,items:[],message:'Autotask customer connection is not configured. Existing Bill to values are preserved.'};
     const zone=await request('https://webservices.autotask.net/atservicesrest/v1.0/zoneInformation?user='+encodeURIComponent(username));
     const base=new URL(zone.url);
     if(base.protocol!=='https:'||!/^webservices\d*\.autotask\.net$/.test(base.hostname)||base.port||base.username||base.password||base.pathname.replace(/\/$/,'')!=='/atservicesrest'||base.search||base.hash)throw Error('Unexpected Autotask zone.');
@@ -36,11 +37,11 @@ function createCustomerDirectory({env=process.env,fetcher=fetch}={}) {
       if(!result.pageDetails?.nextPageUrl&&result.items.length<500)break;
       if(page===199)throw Error('Autotask customer list exceeds its safe page limit.');
     }
-    return {available:true,items:companies.sort((a,b)=>Number(b.internal)-Number(a.internal)||a.name.localeCompare(b.name)),checkedAt:new Date().toISOString(),source:'Autotask'};
+    return {enabled:true,available:true,items:companies.sort((a,b)=>Number(b.internal)-Number(a.internal)||a.name.localeCompare(b.name)),checkedAt:new Date().toISOString(),source:'Autotask'};
   }
   return {async list(){
     if(cache&&Date.now()-cache.at<300000)return cache.value;
-    if(!flight)flight=refresh().then(value=>{cache={at:Date.now(),value};return value;}).catch(()=>({available:false,items:[],message:'Autotask customers are temporarily unavailable. Existing Bill to values are preserved.'})).finally(()=>{flight=null;});
+    if(!flight)flight=refresh().then(value=>{cache={at:Date.now(),value};return value;}).catch(()=>({enabled:true,available:false,items:[],message:'Autotask customers are temporarily unavailable. Existing Bill to values are preserved.'})).finally(()=>{flight=null;});
     return flight;
   }};
 }

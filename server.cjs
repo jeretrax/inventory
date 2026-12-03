@@ -1052,7 +1052,7 @@ function recordScreen(r,errors=[],isNew=false,directory={available:false,items:[
  const sub=r.category===SUBS, view=sub?'subscriptions':'hardware';
  const error=errors.length?'<div class="error" role="alert"><strong>Check these fields:</strong><ul class="checklist">'+errors.map(m=>'<li>'+esc(m)+'</li>').join('')+'</ul></div>':'';
  const fields=SCHEMA[r.category].filter(c=>c.label!=='Status').map(c=>{
-   if(c.label==='Bill to')return billToSelect(r,c,directory);
+   if(c.label==='Bill to'&&directory.enabled)return billToSelect(r,c,directory);
    if(isSecret(c)||isCalculated(c))return '<label>'+esc(c.label)+'<input value="'+esc(displayVal(r,c))+'" disabled></label>';
    const typ=DATES.has(c.label)?'date':'text', attrs=MONEY.has(c.label)?' inputmode="decimal"':'';
    return '<label>'+esc(c.label)+' <small class="subtle">('+c.id+')</small><input type="'+typ+'" name="f_'+c.id+'" value="'+esc(cell(r,c.id))+'" maxlength="20000"'+attrs+'></label>';
@@ -1178,11 +1178,15 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
    const errors=validateEdit(r, idx<0?null:prior);
    const billColumn=SCHEMA[cat].find(c=>c.label==='Bill to');
    if(billColumn){
+     const directory=await customerDirectory.list();
      const choice=form.get('billToCustomerId');
-     if(form.has('f_'+billColumn.id)&&cell(r,billColumn.id)!==cell(prior,billColumn.id)) errors.push('Bill to: choose an existing Autotask customer.');
-     if(choice==='none'){delete r.fields[billColumn.id];delete r.fields._autotaskBillToId;}
+     if(form.has('f_'+billColumn.id)&&cell(r,billColumn.id)!==cell(prior,billColumn.id)){
+       if(directory.enabled)errors.push('Bill to: choose an existing Autotask customer.');
+       else delete r.fields._autotaskBillToId;
+     }
+     if(choice&&!directory.enabled)errors.push('Bill to customer directory is not enabled.');
+     else if(choice==='none'){delete r.fields[billColumn.id];delete r.fields._autotaskBillToId;}
      else if(choice&&choice!=='legacy'){
-       const directory=await customerDirectory.list();
        const customer=directory.available&&directory.items.find(item=>'autotask:'+item.id===choice);
        if(!customer)errors.push('Bill to: the Autotask customer is unavailable. Reopen the row after the customer connection is restored.');
        else{r.fields[billColumn.id]=customer.name;r.fields._autotaskBillToId=customer.id;}

@@ -36,7 +36,9 @@ Runtime and deployment values belong in private infrastructure configuration.
 
 ## Optional customer directory
 
-Bill to uses existing Autotask customers. Configure `AUTOTASK_USERNAME`,
+Bill to remains a normal text field by default. The customer dropdown is optional
+and deferred. Enable it with `INVENTORY_BILL_TO_DIRECTORY=true` only after its
+connection is configured. The optional directory uses existing Autotask customers. Configure `AUTOTASK_USERNAME`,
 `AUTOTASK_SECRET`, and `AUTOTASK_INTEGRATION_CODE` using a private secret store
 and a read-only API account. The adapter discovers the API zone, reads company
 type metadata, and caches active customer names and IDs for five minutes. Set
