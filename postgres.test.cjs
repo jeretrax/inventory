@@ -118,3 +118,32 @@ test('hosted HTTP requires configured credentials and rejects cross-origin write
     headers: {...headers, 'sec-fetch-site': 'cross-site'}
   })).status, 403);
 });
+
+test('Entra mode requires the expected tenant and an approved administrator', async t => {
+  const store = {list: async () => [], save: async () => {}};
+  const instance = createServer({
+    store, origin: 'https://inventory.example', authMode: 'entra',
+    tenantId: 'tenant-test', adminIds: ['admin-test']
+  });
+  instance.listen(0, '127.0.0.1');
+  await once(instance, 'listening');
+  t.after(() => new Promise(resolve => {instance.close(resolve); instance.closeAllConnections();}));
+  const call = principal => new Promise((resolve, reject) => {
+    const req = require('node:http').request({
+      hostname: '127.0.0.1', port: instance.address().port, path: '/hardware',
+      headers: {
+        host: 'inventory.example',
+        'x-ms-client-principal': Buffer.from(JSON.stringify(principal)).toString('base64')
+      }
+    }, res => {res.resume();res.on('end', () => resolve(res.statusCode));});
+    req.on('error', reject);
+    req.end();
+  });
+  const principal = (tenant, oid) => ({
+    auth_typ: 'aad', claims: [{typ:'tid',val:tenant},{typ:'oid',val:oid}]
+  });
+  assert.equal(await call(principal('tenant-test','admin-test')), 200);
+  assert.equal(await call(principal('tenant-test','other-user')), 403);
+  assert.equal(await call(principal('other-tenant','admin-test')), 403);
+  assert.equal(await call({}), 403);
+});

@@ -1,0 +1,38 @@
+name: Deploy Inventory to Azure
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: inventory-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push container
+        env:
+          ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+        run: az acr build --registry "$ACR_NAME" --image "inventory:${{ github.sha }}" .
+      - name: Update Inventory
+        env:
+          ACR_SERVER: ${{ vars.AZURE_ACR_LOGIN_SERVER }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP_NAME }}
+        run: az containerapp update --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" --image "$ACR_SERVER/inventory:${{ github.sha }}"

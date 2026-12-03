@@ -1080,13 +1080,25 @@ function parseFields(form,r){
  return out;
 }
 async function readBody(req){let n=0;const chunks=[];for await(const x of req){n+=x.length;if(n>32768){const err=new Error('too large');err.status=413;throw err;}chunks.push(x);}return Buffer.concat(chunks).toString('utf8');}
-function createServer({initial,store,origin,accessToken}={}){
+function createServer({initial,store,origin,accessToken,authMode='basic',tenantId,adminIds=[]}={}){
  const localRecords = structuredClone(initial ?? seed());
  const persistent = Boolean(store);
  const allowedOrigin = origin ? new URL(origin).origin : null;
- if (allowedOrigin && (!accessToken || accessToken.length < 24)) throw new Error('Set INVENTORY_ACCESS_TOKEN to at least 24 characters for a hosted app.');
+ if (allowedOrigin && authMode==='entra' && (!tenantId || !adminIds.length)) throw new Error('Entra hosting requires tenant and approved administrator IDs.');
+ if (!['basic','entra'].includes(authMode)) throw new Error('Invalid authentication mode.');
+ if (allowedOrigin && authMode==='basic' && (!accessToken || accessToken.length < 24)) throw new Error('Set INVENTORY_ACCESS_TOKEN to at least 24 characters for a hosted app.');
  function authorized(req) {
   if (!allowedOrigin) return true;
+  if (authMode==='entra') {
+   try {
+    const principal=JSON.parse(Buffer.from(req.headers['x-ms-client-principal']||'', 'base64').toString('utf8'));
+    const claims=Array.isArray(principal.claims)?principal.claims:[];
+    const claim=(...types)=>claims.find(c=>types.includes(c.typ))?.val;
+    const tid=claim('tid','http://schemas.microsoft.com/identity/claims/tenantid');
+    const oid=claim('oid','http://schemas.microsoft.com/identity/claims/objectidentifier');
+    return principal.auth_typ==='aad' && tid===tenantId && adminIds.includes(oid);
+   } catch { return false; }
+  }
   const expected = Buffer.from('Basic '+Buffer.from('inventory:'+accessToken).toString('base64'));
   const received = Buffer.from(req.headers.authorization||'');
   return received.length === expected.length && require('node:crypto').timingSafeEqual(received,expected);
@@ -1112,6 +1124,10 @@ function createServer({initial,store,origin,accessToken}={}){
    if(allowedOrigin ? host!==new URL(allowedOrigin).host : !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host))return issue(res,421,'Unexpected host.');
    if (allowedOrigin && req.headers['sec-fetch-site']==='cross-site') return issue(res,403,'Cross-site requests are not allowed.');
    if (!authorized(req)) {
+    if(authMode==='entra') {
+     res.writeHead(403,{'Cache-Control':'no-store'});
+     return res.end('An approved Traxler administrator must sign in.');
+    }
     res.writeHead(401,{'WWW-Authenticate':'Basic realm="Traxler Inventory", charset="UTF-8"','Cache-Control':'no-store'});
     return res.end('Sign in to Traxler Inventory.');
    }
@@ -1168,7 +1184,11 @@ if(require.main===module){
   const store=mode==='postgres'?await require('./postgres.cjs').connectPostgres():null;
   const origin=process.env.APP_ORIGIN;
   if(origin && (!store || new URL(origin).protocol!=='https:')) throw new Error('Hosted mode requires PostgreSQL and an HTTPS APP_ORIGIN.');
-  const instance=createServer({store,origin,accessToken:process.env.INVENTORY_ACCESS_TOKEN});
+  if(process.env.INVENTORY_AUTH_MODE==='entra' && !process.env.CONTAINER_APP_NAME) throw new Error('Entra mode requires Azure Container Apps authentication.');
+  const instance=createServer({store,origin,accessToken:process.env.INVENTORY_ACCESS_TOKEN,
+   authMode:process.env.INVENTORY_AUTH_MODE||'basic',
+   tenantId:process.env.INVENTORY_TENANT_ID,
+   adminIds:(process.env.INVENTORY_ADMIN_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean)});
   instance.listen(port,origin?'0.0.0.0':'127.0.0.1',()=>console.log('Inventory server listening on port '+port+' ('+mode+').'));
   const stop=()=>instance.close(async()=>{if(store)await store.close();process.exit(0)});
   process.on('SIGTERM',stop);process.on('SIGINT',stop);

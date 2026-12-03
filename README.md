@@ -65,3 +65,30 @@ and hosted access checks. Live Azure connectivity needs verification on deployme
 
 `fixtures.json` contains only fictional demonstration records. No real workbook
 records, license keys, or database credentials belong in this repository.
+
+## WAYWO deployment pattern
+
+Inventory is being provisioned in the existing WAYWO Container Apps environment
+and registry. `ops/bootstrap-azure.sh` creates an app with ingress disabled and
+an unprivileged system identity for subsequent runtime setup.
+
+The production workflow follows Accounting's GitHub OIDC / ACR build / Container
+App update pattern. Its production environment variables are
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+`AZURE_ACR_NAME`, `AZURE_ACR_LOGIN_SERVER`, `AZURE_RESOURCE_GROUP`, and
+`AZURE_CONTAINER_APP_NAME`. A dedicated deployment identity and repository
+federation must be configured before the workflow can run.
+
+For Entra sign-in, configure Container Apps authentication to require the
+dedicated single-tenant Inventory registration, then set
+`INVENTORY_AUTH_MODE=entra`, `INVENTORY_TENANT_ID`, and
+`INVENTORY_ADMIN_OBJECT_IDS`. The app validates the tenant and administrator
+claims supplied by Container Apps authentication. This mode requires the
+Container Apps platform and platform authentication, which strips external
+identity headers. Keep ingress disabled until both platform authentication and
+the allowlist are configured. It replaces the interim Basic access mode for
+this Azure deployment. The database identity remains separate from the sign-in
+registration and deployment identity.
+
+The runtime grants template documents the intended database permissions.
+Verify existing PUBLIC/inherited cross-database grants before enabling traffic.
