@@ -133,6 +133,7 @@ test('Entra mode requires the expected tenant and an approved administrator', as
       hostname: '127.0.0.1', port: instance.address().port, path: '/hardware',
       headers: {
         host: 'inventory.example',
+        'sec-fetch-site': 'cross-site',
         'x-ms-client-principal': Buffer.from(JSON.stringify(principal)).toString('base64')
       }
     }, res => {res.resume();res.on('end', () => resolve(res.statusCode));});

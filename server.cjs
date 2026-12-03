@@ -1122,7 +1122,7 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
   try{
    const host=String(req.headers.host||'');
    if(allowedOrigin ? host!==new URL(allowedOrigin).host : !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host))return issue(res,421,'Unexpected host.');
-   if (allowedOrigin && req.headers['sec-fetch-site']==='cross-site') return issue(res,403,'Cross-site requests are not allowed.');
+   if (allowedOrigin && authMode==='basic' && req.headers['sec-fetch-site']==='cross-site') return issue(res,403,'Cross-site requests are not allowed.');
    if (!authorized(req)) {
     if(authMode==='entra') {
      res.writeHead(403,{'Cache-Control':'no-store'});
