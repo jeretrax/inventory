@@ -889,13 +889,18 @@ const isDate = s => dateRX.test(s) && Number.isFinite(Date.parse(s)) && new Date
 const numRX = /^\d{1,10}(?:\.\d{1,2})?$/;
 const isMoney = s => numRX.test(s);
 const qtyRX = /^\d{1,7}$/;
-const cell = (r,key) => r.fields[key] ?? '';
+const cell = (r,key) => {
+ const value = r.fields[key] ?? '';
+ const column = SCHEMA[r.category].find(c => c.id === key);
+ if (DATES.has(column?.label) && /^\d{4}-\d{2}-\d{2}T00:00:00$/.test(value)) return value.slice(0,10);
+ return value;
+};
 const valuesFor = (r,labels) => SCHEMA[r.category].filter(c=>labels.has(c.label)).map(c=>cell(r,c.id)).filter(Boolean);
 const isSecret = col => col.label==='License secret (not collected)';
 const isCalculated = col => col.label==='Estimated sell price';
 function displayVal(r,col){
   if (isSecret(col)) return 'Not stored';
-  if (col.label==='Status') return STATUS[r.status][0];
+  if (col.label==='Status') return (STATUS[r.status]?.[0] || r.status || 'Unclassified');
   if (isCalculated(col)) {
     const cost = valuesFor(r,new Set(['Cost']))[0];
     return cost && isMoney(cost) ? (Math.round(Number(cost)*120)/100).toFixed(2) : '';
@@ -982,6 +987,18 @@ function validateRecord(r){
  return errs;
 }
 
+
+function validateEdit(record, prior) {
+ const errors=validateRecord(record);
+ if (!prior || prior.status!==record.status || prior.routing!==record.routing) return errors;
+ const previous=new Set(validateRecord(prior));
+ const changedColumns=SCHEMA[record.category].filter(c=>cell(record,c.id)!==cell(prior,c.id));
+ return errors.filter(error => !previous.has(error) ||
+   changedColumns.some(c=>error.startsWith(c.label+':')) ||
+   (record.billingChecked!==prior.billingChecked && error.includes('reviewed')) ||
+   ['committed','consumed','billed'].some(k=>record[k]!==prior[k] && error.startsWith(k+':')));
+}
+
 function route(p,opts={}){const q=new URLSearchParams;for(const [k,v] of Object.entries(opts)) if(v) q.set(k,v);return p+(q.size?'?'+q.toString():'');}
 function viewName(view){return {hardware:'Hardware inventory',subscriptions:'Subscriptions',billing:'Billing reconciliation',guide:'Start here'}[view]||'Hardware inventory';}
 function shell(view,title,detail,body,action=''){
@@ -990,11 +1007,11 @@ function shell(view,title,detail,body,action=''){
  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Inventory and Purchasing</title><link rel="stylesheet" href="/style.css"></head><body><a class="skip" href="#main">Skip to contents</a><div class="shell"><aside class="sidebar"><a class="brand" href="/hardware"><span class="brand-mark" aria-hidden="true">IP</span><span>Inventory &amp; Purchasing<small>Purchasing workspace</small></span></a><nav aria-label="Workspace">'+links+'</nav><div class="account"><span class="avatar" aria-hidden="true">TC</span><span>Demo workspace<small>Synthetic records only</small></span></div></aside><main id="main" tabindex="-1"><header class="topbar"><span>Workspace / '+esc(viewName(view))+'</span><span class="data-label">Sample data · local only</span></header><div class="page"><div class="heading"><div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div>'+action+'</div>'+body+'</div></main></div></body></html>';
 }
 function banner(u){const msg={saved:'Sample record saved. No invoice was posted.',created:'Sample record created. No external system was contacted.'}[u.searchParams.get('message')];return msg?'<p class="message" role="status">'+msg+'</p>':'';}
-function statusBadge(status){const kind=status==='99'?'exception':['1','2','5','6'].includes(status)?'warning':['0','4'].includes(status)?'neutral':'normal';return '<span class="status" data-kind="'+kind+'">'+esc(STATUS[status][0])+'</span>';}
+function statusBadge(status){const kind=status==='99'?'exception':['1','2','5','6'].includes(status)?'warning':['0','4'].includes(status)?'neutral':'normal';return '<span class="status" data-kind="'+kind+'">'+esc(STATUS[status]?.[0]||status||'Unclassified')+'</span>';}
 function filterRecords(records,{category,q,status,stock='',sort='',dir='asc'}){
  const term=String(q||'').trim().toLowerCase();
  return records.filter(r=>r.category===category&&(!status||r.status===status)&&(!stock||inStock(r))&&(!term||
-   [r.id,STATUS[r.status][0],r.customerRef,r.agreement,r.ticket,r.routing,...Object.values(r.fields)].some(v=>String(v).toLowerCase().includes(term))))
+   [r.id,(STATUS[r.status]?.[0] || r.status || 'Unclassified'),r.customerRef,r.agreement,r.ticket,r.routing,...Object.values(r.fields)].some(v=>String(v).toLowerCase().includes(term))))
   .sort((a,b)=>{
    const c=SCHEMA[category].find(c=>c.id===sort&&!isSecret(c));
    if(!c)return a.id.localeCompare(b.id);
@@ -1029,14 +1046,14 @@ function recordScreen(r,errors=[],isNew=false){
  const fields=SCHEMA[r.category].filter(c=>c.label!=='Status').map(c=>{
    if(isSecret(c)||isCalculated(c))return '<label>'+esc(c.label)+'<input value="'+esc(displayVal(r,c))+'" disabled></label>';
    const typ=DATES.has(c.label)?'date':'text', attrs=MONEY.has(c.label)?' inputmode="decimal"':'';
-   return '<label>'+esc(c.label)+' <small class="subtle">('+c.id+')</small><input type="'+typ+'" name="f_'+c.id+'" value="'+esc(cell(r,c.id))+'" maxlength="300"'+attrs+'></label>';
+   return '<label>'+esc(c.label)+' <small class="subtle">('+c.id+')</small><input type="'+typ+'" name="f_'+c.id+'" value="'+esc(cell(r,c.id))+'" maxlength="20000"'+attrs+'></label>';
  }).join('');
- const input=(label,name)=>'<label>'+label+'<input name="'+name+'" value="'+esc(r[name])+'" maxlength="180"></label>';
- const routeField=sub?'':'<label>Fulfillment route<select name="routing"><option value="office"'+(r.routing==='office'?' selected':'')+'>Office stock</option><option value="direct"'+(r.routing==='direct'?' selected':'')+'>Direct to remote worker</option></select></label>';
+ const input=(label,name)=>'<label>'+label+'<input name="'+name+'" value="'+esc(r[name])+'" maxlength="20000"></label>';
+ const routeField=sub?'':'<label>Fulfillment route<select name="routing"><option value=""'+(r.routing===''?' selected':'')+'>Unclassified</option><option value="office"'+(r.routing==='office'?' selected':'')+'>Office stock</option><option value="direct"'+(r.routing==='direct'?' selected':'')+'>Direct to remote worker</option></select></label>';
  const quantities=sub?'<h2>Agreement quantities</h2><div class="fields">'+['committed','consumed','billed'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+'<input name="'+k+'" inputmode="numeric" maxlength="7" value="'+esc(r[k])+'"></label>').join('')+'</div>':'';
  const href=route('/'+view,{cat:r.category});
  const details='<h2>Operations and billing</h2><div class="fields">'+routeField+input('Ticket reference','ticket')+input('Agreement reference','agreement')+input('Customer reference','customerRef')+input('Customer note','customerNote')+'<label><input type="checkbox" name="billingChecked" value="1"'+(r.billingChecked?' checked':'')+'> I reviewed the invoice reference</label></div><p class="subtle">An invoice reference is a note. No invoice is generated, posted, or externally verified.</p>';
- return shell(view,isNew?'New sample record':'Edit '+r.id,r.category+' · '+(isNew?'prototype data only':billState(r)),error+'<section class="panel"><form class="body" method="post" action="/record"><input type="hidden" name="id" value="'+esc(r.id)+'"><input type="hidden" name="category" value="'+esc(r.category)+'"><h2>Workbook fields</h2><div class="fields"><label>Status<select name="status">'+statusOptions(r.status)+'</select></label>'+fields+'</div>'+details+quantities+'<div class="form-actions"><button class="button primary">Save sample record</button><a class="button" href="'+esc(href)+'">Cancel</a></div></form></section>');
+ return shell(view,isNew?'New sample record':'Edit '+r.id,r.category+' · '+(isNew?'prototype data only':billState(r)),error+'<section class="panel"><form class="body" method="post" action="/record"><input type="hidden" name="id" value="'+esc(r.id)+'"><input type="hidden" name="category" value="'+esc(r.category)+'"><input type="hidden" name="version" value="'+esc(r.version||'')+'"><h2>Workbook fields</h2><div class="fields"><label>Status<select name="status">'+(!Object.hasOwn(STATUS,r.status)?'<option value="'+esc(r.status)+'" selected>'+esc(r.status||'Unclassified')+'</option>':'')+statusOptions(r.status)+'</select></label>'+fields+'</div>'+details+quantities+'<div class="form-actions"><button class="button primary">Save sample record</button><a class="button" href="'+esc(href)+'">Cancel</a></div></form></section>');
 }
 function billingScreen(u,records){
  const q=(u.searchParams.get('q')||'').trim().slice(0,120), open=u.searchParams.get('open')==='1';
@@ -1049,37 +1066,70 @@ function guide(){
  return shell('guide','Start here','Inventory and Purchasing · synthetic local prototype.','<section class="panel body"><h2>Three checks to try</h2><ol class="checklist"><li><a href="/hardware?stock=1">Office stock</a> shows DEMO-001, received at the office. It does not show DEMO-002.</li><li><a href="/record?id=DEMO-002">Direct shipment</a> links to a sample ticket, agreement and invoice without a stock receipt.</li><li><a href="/billing">Billing reconciliation</a> shows DEMO-013 with 12 used vs 10 billed.</li></ol><h2>Status notes</h2><ul class="checklist">'+FLOW.map(k=>'<li><strong>'+esc(STATUS[k][0])+'</strong>: '+esc(STATUS[k][1])+'</li>').join('')+'</ul><p class="footnote">All edits are in memory and reset when the app restarts. Do not enter real customer data or license keys.</p></section>');
 }
 function parseFields(form,r){
- const fields={};
+ const fields={...r.fields};
  SCHEMA[r.category].filter(c=>!isSecret(c)&&!isCalculated(c)&&c.label!=='Status').forEach(c=>{
-   const v=(form.get('f_'+c.id)||'').trim().slice(0,300);
-   if(v)fields[c.id]=v;
+   if (!form.has('f_'+c.id)) return;
+   const v=(form.get('f_'+c.id)||'').trim();
+   if (v.length > 20000) { const e=new Error('Field exceeds 20,000 characters.'); e.status=422; throw e; }
+   if(v)fields[c.id]=v; else delete fields[c.id];
  });
- const out={...r,fields,status:(form.get('status')||'1').slice(0,4),routing:r.category===SUBS?'':form.get('routing')||'office',
+ const out={...r,fields,status:form.has('status')?form.get('status'):r.status,routing:r.category===SUBS?'':form.get('routing')??r.routing,
    billingChecked:form.get('billingChecked')==='1'};
- for(const k of ['ticket','agreement','customerRef','customerNote','committed','consumed','billed'])out[k]=(form.get(k)||'').trim().slice(0,180);
+ for(const k of ['ticket','agreement','customerRef','customerNote','committed','consumed','billed'])out[k]=(form.has(k)?form.get(k):r[k]||'').trim();
  if(r.category!==SUBS)out.committed=out.consumed=out.billed='';
  return out;
 }
 async function readBody(req){let n=0;const chunks=[];for await(const x of req){n+=x.length;if(n>32768){const err=new Error('too large');err.status=413;throw err;}chunks.push(x);}return Buffer.concat(chunks).toString('utf8');}
-function createServer({initial}={}){
- const records = structuredClone(initial ?? seed());
+function createServer({initial,store,origin,accessToken}={}){
+ const localRecords = structuredClone(initial ?? seed());
+ const persistent = Boolean(store);
+ const allowedOrigin = origin ? new URL(origin).origin : null;
+ if (allowedOrigin && (!accessToken || accessToken.length < 24)) throw new Error('Set INVENTORY_ACCESS_TOKEN to at least 24 characters for a hosted app.');
+ function authorized(req) {
+  if (!allowedOrigin) return true;
+  const expected = Buffer.from('Basic '+Buffer.from('inventory:'+accessToken).toString('base64'));
+  const received = Buffer.from(req.headers.authorization||'');
+  return received.length === expected.length && require('node:crypto').timingSafeEqual(received,expected);
+ }
  function send(res,code,str,ctype='text/html; charset=utf-8'){
   res.writeHead(code,{'Content-Type':ctype,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
    'Content-Security-Policy':"default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
+  if (persistent && ctype.startsWith('text/html')) str=str
+   .replaceAll('Demo workspace','Traxler inventory')
+   .replaceAll('Synthetic records only','Living Inventory')
+   .replaceAll('Sample data · local only','PostgreSQL · Inventory')
+   .replaceAll('sample record','record')
+   .replaceAll('sample records','records')
+   .replaceAll('Sample record','Record')
+   .replaceAll('prototype data only','Inventory record')
+   .replaceAll('Sample subscription records','Subscription records');
   res.end(str);
  }
  function issue(res,code,msg){send(res,code,shell('guide','Inventory and Purchasing',msg,'<a class="button" href="/hardware">Back to hardware</a>'));}
  return http.createServer(async(req,res)=>{
   try{
    const host=String(req.headers.host||'');
-   if(!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host))return issue(res,421,'This synthetic prototype is for loopback only.');
-   const u=new URL(req.url,'http://'+host);
+   if(allowedOrigin ? host!==new URL(allowedOrigin).host : !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host))return issue(res,421,'Unexpected host.');
+   if (allowedOrigin && req.headers['sec-fetch-site']==='cross-site') return issue(res,403,'Cross-site requests are not allowed.');
+   if (!authorized(req)) {
+    res.writeHead(401,{'WWW-Authenticate':'Basic realm="Traxler Inventory", charset="UTF-8"','Cache-Control':'no-store'});
+    return res.end('Sign in to Traxler Inventory.');
+   }
+   const u=new URL(req.url,allowedOrigin||'http://'+host);
+   if(req.method==='GET' && u.pathname==='/health') {
+    if(store) await store.list();
+    return send(res,200,JSON.stringify({status:'ok',mode:persistent?'postgres':'synthetic'}),'application/json');
+   }
+   const records = store ? await store.list() : localRecords;
    if(req.method==='GET'){
      if(u.pathname==='/style.css') return send(res,200,CSS,'text/css; charset=utf-8');
-     if(u.pathname==='/health') return send(res,200,'{"status":"ok","mode":"synthetic"}','application/json');
+
      if(u.pathname==='/'||u.pathname==='/hardware'||u.pathname==='/subscriptions')return send(res,200,listScreen(u.pathname==='/subscriptions'?'subscriptions':'hardware',u,records));
      if(u.pathname==='/billing')return send(res,200,billingScreen(u,records));
-     if(u.pathname==='/guide')return send(res,200,guide());
+     if(u.pathname==='/guide')return send(res,200,persistent
+      ? shell('guide','Inventory help','TC - Living Inventory',
+        '<section class="panel body"><p>Workbook records are loaded from PostgreSQL. Imported partial records retain their original values. Select a fulfillment route when it is known. Save validates the record before writing. Reload a record if another session changed it.</p><p>License keys remain in the source workbook. Reviewed billing links record a human review.</p></section>')
+      : guide());
      if(u.pathname==='/record'){
        const id=u.searchParams.get('id'),cat=u.searchParams.get('cat');
        if(id){const r=records.find(r=>r.id===id);return r?send(res,200,recordScreen(r)):issue(res,404,'Sample record not found.');}
@@ -1090,24 +1140,38 @@ function createServer({initial}={}){
      return issue(res,404,'Page not found.');
    }
    if(req.method!=='POST'||u.pathname!=='/record')return issue(res,405,'Method not allowed.');
-   if((req.headers.origin&&req.headers.origin!=='http://'+host)||req.headers['sec-fetch-site']==='cross-site')return issue(res,403,'Cross-site changes are not allowed.');
+   if((req.headers.origin&&req.headers.origin!==(allowedOrigin||'http://'+host))||req.headers['sec-fetch-site']==='cross-site')return issue(res,403,'Cross-site changes are not allowed.');
    if(!String(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded'))return issue(res,415,'Use the prototype form to save.');
    const form=new URLSearchParams(await readBody(req)), id=form.get('id'),cat=form.get('category');
    if(!CATEGORIES.includes(cat))return issue(res,400,'Unknown category.');
    const idx=id?records.findIndex(r=>r.id===id&&r.category===cat):-1;
    if(id&&idx<0)return issue(res,404,'Sample record not found.');
    const prior=idx<0?mkRecord(cat,0,{},{id:''}):records[idx];
-   const r=parseFields(form,prior), errors=validateRecord(r);
+   if(store && id && form.get('version')!==prior.version) return issue(res,409,'Record changed in another session. Reload it before saving.');
+   const r=parseFields(form,prior);
+   const errors=validateEdit(r, idx<0?null:prior);
    if(errors.length){if(!Object.hasOwn(STATUS,r.status))r.status='1';return send(res,422,recordScreen(r,errors,idx<0));}
-   if(idx<0){r.id='DEMO-'+randomUUID().slice(0,8).toUpperCase();records.push(r);} else records[idx]=r;
+   if(idx<0) r.id=(persistent?'INV-':'DEMO-')+randomUUID();
+   if(store) await store.save(r,idx<0?null:prior);
+   else if(idx<0) records.push(r); else records[idx]=r;
    res.writeHead(303,{Location:route(cat===SUBS?'/subscriptions':'/hardware',{cat,message:idx<0?'created':'saved'})});
    res.end();
-  }catch(e){if(!res.headersSent)issue(res,e.status||500,e.status===413?'Prototype form exceeds its size limit.':'Could not complete the prototype request.');else res.end();}
+  }catch(e){if(!res.headersSent)issue(res,e.status||500,e.status===409?'Record changed in another session. Reload it before saving.':e.status===413?'Form exceeds its size limit.':'Could not complete the request.');else res.end();}
  });
 }
 if(require.main===module){
  const port=Number(process.env.PORT||'3000');
  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('PORT must be between 1 and 65535.');
- createServer().listen(port,'127.0.0.1',()=>console.log('Inventory and Purchasing synthetic demo: http://127.0.0.1:'+port));
+ (async()=>{
+  const mode=process.env.INVENTORY_STORAGE||'synthetic';
+  if(!['synthetic','postgres'].includes(mode)) throw new Error('INVENTORY_STORAGE must be synthetic or postgres.');
+  const store=mode==='postgres'?await require('./postgres.cjs').connectPostgres():null;
+  const origin=process.env.APP_ORIGIN;
+  if(origin && (!store || new URL(origin).protocol!=='https:')) throw new Error('Hosted mode requires PostgreSQL and an HTTPS APP_ORIGIN.');
+  const instance=createServer({store,origin,accessToken:process.env.INVENTORY_ACCESS_TOKEN});
+  instance.listen(port,origin?'0.0.0.0':'127.0.0.1',()=>console.log('Inventory server listening on port '+port+' ('+mode+').'));
+  const stop=()=>instance.close(async()=>{if(store)await store.close();process.exit(0)});
+  process.on('SIGTERM',stop);process.on('SIGINT',stop);
+ })().catch(()=>{console.error('Inventory startup failed. Check database and hosting configuration.');process.exitCode=1;});
 }
 module.exports={createServer,seed,SCHEMA,STATUS,inStock,qtyDelta,billState,filterRecords,validateRecord};
