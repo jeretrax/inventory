@@ -37,3 +37,16 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .inline-record-id{font-size:.7rem;display:block}
 .inline-full{font-size:.7rem}
 .inline-form{display:none}
+
+.app-glossary{max-width:76rem;line-height:1.5}
+.app-glossary h2{margin:1.15rem 0 .4rem;font-size:1.05rem}
+.glossary-section{border:1px solid #d8e6de;border-radius:.35rem;margin:.35rem 0}
+.glossary-section summary{cursor:pointer;padding:.5rem .65rem;font-weight:650}
+.glossary-definitions{display:grid;grid-template-columns:minmax(9rem,1fr) 3fr;gap:0;margin:.25rem 0 .75rem}
+.glossary-definitions dt,.glossary-definitions dd{margin:0;padding:.45rem .65rem;border-top:1px solid #e5eee8}
+.glossary-definitions dt{font-weight:650}
+.glossary-color{display:inline-block;margin-left:.3rem;padding:0 .3rem;border:1px solid #c5d7cc;border-radius:.25rem;font-size:.75rem}
+.glossary-color[data-color=processing]{background:#fff2b2}
+.glossary-color[data-color=inventory]{background:#d8efdc}
+.glossary-color[data-color=invoiced]{background:#fff}
+@media(max-width:560px){.glossary-definitions{grid-template-columns:1fr}.glossary-definitions dd{padding-top:0;border-top:0}}

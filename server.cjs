@@ -1000,9 +1000,9 @@ function validateEdit(record, prior) {
 }
 
 function route(p,opts={}){const q=new URLSearchParams;for(const [k,v] of Object.entries(opts)) if(v) q.set(k,v);return p+(q.size?'?'+q.toString():'');}
-function viewName(view){return {hardware:'Hardware inventory',subscriptions:'Subscriptions',billing:'Billing reconciliation',guide:'Start here'}[view]||'Hardware inventory';}
+function viewName(view){return {hardware:'Hardware inventory',subscriptions:'Subscriptions',billing:'Billing reconciliation',guide:'App Info'}[view]||'Hardware inventory';}
 function shell(view,title,detail,body,action=''){
- const nav=[['hardware','◫','Hardware'],['subscriptions','▤','Subscriptions'],['billing','▥','Reconciliation'],['guide','ⓘ','Start here']];
+ const nav=[['hardware','◫','Hardware'],['subscriptions','▤','Subscriptions'],['billing','▥','Reconciliation'],['guide','ⓘ','App Info']];
  const links=nav.map(([id,icon,name])=>'<a href="/'+id+'"'+(id===view?' aria-current="page"':'')+'><span aria-hidden="true">'+icon+'</span>'+name+'</a>').join('');
  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Inventory and Purchasing</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/grid.css"><script src="/grid.js" defer></script><script src="/inline.js" defer></script></head><body><a class="skip" href="#main">Skip to contents</a><div class="shell"><aside class="sidebar"><a class="brand" href="/hardware"><span class="brand-mark" aria-hidden="true">IP</span><span>Inventory &amp; Purchasing<small>Purchasing workspace</small></span></a><nav aria-label="Workspace">'+links+'</nav><div class="account"><span class="avatar" aria-hidden="true">TC</span><span>Demo workspace<small>Synthetic records only</small></span></div></aside><main id="main" tabindex="-1"><header class="topbar"><span>Workspace / '+esc(viewName(view))+'</span><span class="data-label">Sample data · local only</span></header><div class="page"><div class="heading"><div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div>'+action+'</div>'+body+'</div></main></div></body></html>';
 }
@@ -1023,6 +1023,7 @@ function filterRecords(records,{category,q,status,stock='',sort='',dir='asc'}){
 function statusOptions(curr,all=false){return (all?'<option value="">All statuses</option>':'')+FLOW.map(k=>'<option value="'+k+'"'+(k===curr?' selected':'')+'>'+esc(STATUS[k][0])+'</option>').join('');}
 const FULFILLMENT_LABELS = {office:'Office stock', direct:'Direct to remote worker'};
 const ROW_STATUS_TONES = {'3':'inventory', '5':'processing', '7':'invoiced'};
+const ROW_STATUS_COLORS = {inventory:'Green', processing:'Yellow', invoiced:'White'};
 const PURCHASE_COLUMNS = [
  {id:'routing',label:'Fulfillment route',primary:true,value:r=>FULFILLMENT_LABELS[r.routing]||'Unclassified'},
  {id:'ticket',label:'Ticket reference',value:r=>r.ticket},
@@ -1087,8 +1088,94 @@ function billingScreen(u,records){
  const hits=rows.map(r=>'<tr><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th><td>'+esc(r.category)+'</td><td>'+esc(r.routing||'Subscription')+'</td><td>'+esc(r.ticket||'—')+'</td><td>'+esc(r.agreement||'—')+'</td><td>'+esc(valuesFor(r,INVOICES).join(' / ')||'—')+'</td><td>'+esc(r.committed||'—')+'</td><td>'+esc(r.consumed||'—')+'</td><td>'+esc(r.billed||'—')+'</td><td>'+esc(qtyDelta(r)??'—')+'</td><td>'+esc(billState(r))+'</td></tr>').join('') || '<tr><td class="empty" colspan="11">No matching records.</td></tr>';
  return shell('billing','Billing reconciliation','See ticket and agreement references, invoice links, and usage differences in one queue.','<section class="panel"><div class="panel-head"><h2>Billing check <span class="count">'+rows.length+' rows</span></h2><form class="filters"><label>Find record, ticket, agreement, or invoice<input type="search" name="q" value="'+esc(q)+'"></label><label><input type="checkbox" name="open" value="1"'+(open?' checked':'')+'> Needs review only</label><button class="button">Apply</button><a href="/billing" class="button">Reset</a></form></div><div class="table-wrap" role="region" tabindex="0" aria-label="Scrollable billing reconciliation grid"><table><thead><tr><th scope="col" class="sticky">Record</th><th scope="col">Category</th><th scope="col">Route</th><th scope="col">Ticket</th><th scope="col">Agreement</th><th scope="col">Invoice references</th><th scope="col">Committed</th><th scope="col">Consumed</th><th scope="col">Billed</th><th scope="col">Usage delta</th><th scope="col">Check</th></tr></thead><tbody>'+hits+'</tbody></table></div><p class="footnote">A reviewed link records a human check only. No Accounting or Autotask synchronization.</p></section>');
 }
-function guide(){
- return shell('guide','Start here','Inventory and Purchasing · synthetic local prototype.','<section class="panel body"><h2>Three checks to try</h2><ol class="checklist"><li><a href="/hardware?stock=1">Office stock</a> shows DEMO-001, received at the office. It does not show DEMO-002.</li><li><a href="/record?id=DEMO-002">Direct shipment</a> links to a sample ticket, agreement and invoice without a stock receipt.</li><li><a href="/billing">Billing reconciliation</a> shows DEMO-013 with 12 used vs 10 billed.</li></ol><h2>Status notes</h2><ul class="checklist">'+FLOW.map(k=>'<li><strong>'+esc(STATUS[k][0])+'</strong>: '+esc(STATUS[k][1])+'</li>').join('')+'</ul><p class="footnote">All edits are in memory and reset when the app restarts. Do not enter real customer data or license keys.</p></section>');
+const COLUMN_DEFINITIONS = {
+ 'Record':'Inventory record ID. Use Edit to open that row for editing.',
+ 'Status':'Current step in the purchase, inventory, or billing workflow. See Status and row colors below.',
+ 'Fulfillment route':'Office stock means the item was received through the office. Direct to remote worker bypasses office stock and requires a ticket reference. Unclassified means the route has not been entered.',
+ 'Ticket reference':'Identifier of the service or fulfillment ticket associated with the purchase.',
+ 'Agreement reference':'Identifier of the agreement covering the purchase or subscription.',
+ 'Customer reference':'Customer name or account reference used to associate this record with a customer.',
+ 'Customer note':'Note explaining the customer assignment or what the customer was billed for.',
+ 'Invoice reviewed':'Records that someone checked the invoice reference.',
+ 'Bill to':'Customer or internal account responsible for the charge. Use your own company name for internal purchases.',
+ 'Invoice':'Invoice number or reference recorded for the purchase or subscription.',
+ 'Invoice #':'Invoice number or reference recorded for the purchase.',
+ 'Invoice Number':'Additional invoice number or reference carried over from the Meeting Rooms worksheet.',
+ 'Sales invoice note':'Description or context for the sales invoice line.',
+ 'Sales note':'Customer or sales context for the purchase, assignment, or invoice.',
+ 'Invoice note':'Description or billing context associated with the invoice reference.',
+ 'Ordered on':'Date the order was placed.',
+ 'Purchase reference':'Reference used to find the purchase, such as a PO number or purchasing record ID.',
+ 'Supplier order':'Order number supplied by the vendor.',
+ 'Order note':'Notes about the order, including special instructions or order issues.',
+ 'Tracking':'Carrier tracking number or other shipment reference.',
+ 'Tracking reference':'Carrier tracking number or shipment reference.',
+ 'Additional tracking':'Secondary shipment reference, such as tracking for a split shipment.',
+ 'Received on':'Date the item was received.',
+ 'Deployed on':'Date the item was put into service or handed over for use.',
+ 'Serial':'Manufacturer serial number that identifies the individual unit.',
+ 'Service Tag':'Manufacturer service or support identifier for the individual unit.',
+ 'Brand':'Manufacturer or brand of the item.',
+ 'Model':'Model name or model number of the item.',
+ 'Form factor':'Physical style or configuration of the item, such as laptop, tower, rackmount, or desk phone.',
+ 'Device type':'What kind of network device the record describes, such as a firewall or router.',
+ 'Screen':'Screen size or display specification for the computer.',
+ 'Size':'Size or capacity for the category, such as monitor diagonal or battery backup capacity.',
+ 'CPU':'Processor model or specification.',
+ 'RAM':'Installed memory capacity or specification.',
+ 'HDD':'Storage drive capacity or specification, including SSDs where applicable.',
+ 'MAC':'Network hardware address recorded for the device.',
+ 'Ethernet MAC':'Hardware address of the wired network interface.',
+ 'Wi-Fi MAC':'Hardware address of the wireless network interface.',
+ 'Price':'Price recorded for the line. For subscriptions, this is the price before the separately recorded tax.',
+ 'Cost':'Amount paid to acquire the item or subscription.',
+ 'Estimated sell price':'Read-only estimate calculated from Cost plus 20%. The actual price is recorded separately.',
+ 'Additional description':'Extra specifications or details that do not fit a dedicated field.',
+ 'Description':'Description of the device or its configuration.',
+ 'Reserved':'Person, customer, or reference for the reservation.',
+ 'Quote':'Quote number or reference related to the purchase.',
+ 'Internal note':'Staff notes about the item, including internal assignment or handling details.',
+ 'Team Member':'Staff member associated with the inventory entry.',
+ 'Vendor':'Supplier that sold the item.',
+ 'Channel':'Purchase channel or reseller source recorded for the server.',
+ 'Type':'GPU type or configuration, separate from its model.',
+ 'Company':'Company the subscription or license belongs to.',
+ 'Renewal Date':'Date the subscription or license is scheduled to renew.',
+ 'Year':'Year recorded for the license or renewal cycle.',
+ 'License Type':'Product, edition, or subscription plan.',
+ 'License secret (not collected)':'Placeholder for a workbook column. Inventory does not store or display the license key.',
+ 'Date Purchased':'Date the subscription or license was purchased.',
+ 'Invoice Date':'Date on the subscription invoice.',
+ 'Tax':'Tax amount recorded for the subscription invoice.',
+ 'Total Invoice':'Total amount recorded for the subscription invoice, including any tax.',
+ 'Autotask Invoice':'Autotask invoice number or reference for the subscription.',
+ 'Category':'Inventory or subscription category of the source record.',
+ 'Route':'Fulfillment route from the source record. Subscription rows use the subscription workflow.',
+ 'Ticket':'Ticket reference recorded on the source record.',
+ 'Agreement':'Agreement reference recorded on the source record.',
+ 'Invoice references':'Invoice references from the source record shown together for review.',
+ 'Committed':'Quantity agreed to under the subscription agreement.',
+ 'Consumed':'Quantity actually used.',
+ 'Billed':'Quantity invoiced.',
+ 'Usage delta':'Consumed minus Billed. A positive number means usage exceeds billing. A negative number means billing exceeds usage. Blank means a quantity is missing.',
+ 'Check':'Reconciliation result based on recorded invoice references, review status, and any usage difference.'
+};
+function guide(persistent){
+ const definitions=labels=>'<dl class="glossary-definitions">'+labels.map(label=>'<dt>'+esc(label)+'</dt><dd>'+esc(COLUMN_DEFINITIONS[label])+'</dd>').join('')+'</dl>';
+ const section=(title,labels)=>'<details class="glossary-section"><summary>'+esc(title)+'</summary>'+definitions(labels)+'</details>';
+ const hardware=CATEGORIES.filter(category=>category!==SUBS).map(category=>section(category,SCHEMA[category].map(c=>c.label))).join('');
+ const billing=['Record','Category','Route','Ticket','Agreement','Invoice references','Committed','Consumed','Billed','Usage delta','Check'];
+ const statuses=FLOW.map(code=>{
+   const [name,description]=STATUS[code], color=ROW_STATUS_COLORS[ROW_STATUS_TONES[code]];
+   return '<dt>'+esc(name)+(color?' <span class="glossary-color" data-color="'+ROW_STATUS_TONES[code]+'">'+color+' row</span>':'')+'</dt><dd>'+esc(description)+'</dd>';
+ }).join('');
+ const intro='<p>Use <strong>Edit</strong> to work in the grid. Open <strong>Fields</strong> to show columns such as Ticket reference and Customer note. <strong>Save</strong> applies changes to the row.</p>';
+ const dataNote=persistent?'Imported workbook entries may have blank fields. Use the original purchase or billing record to verify a value before filling it in.':'This demo uses sample records. Edits reset when the app restarts.';
+ return shell('guide','App Info','Column glossary and purchase status guide.',
+   '<section class="panel body app-glossary">'+intro+'<h2>Shared hardware fields</h2>'+section('Record and processing fields',['Record',...PURCHASE_COLUMNS.map(c=>c.label)])+
+   '<h2>Hardware columns by category</h2>'+hardware+
+   '<h2>Subscriptions and reconciliation</h2>'+section('Subscriptions',['Record',...SCHEMA[SUBS].map(c=>c.label),'Committed','Consumed','Billed','Usage delta'])+section('Reconciliation',billing)+
+   '<h2>Status and row colors</h2><dl class="glossary-definitions">'+statuses+'</dl><p class="subtle">'+esc(dataNote)+'</p></section>');
 }
 function parseFields(form,r){
  const fields={...r.fields};
@@ -1168,10 +1255,7 @@ function createServer({initial,store,origin,accessToken,authMode='basic',tenantI
 
      if(u.pathname==='/'||u.pathname==='/hardware'||u.pathname==='/subscriptions')return send(res,200,listScreen(u.pathname==='/subscriptions'?'subscriptions':'hardware',u,records));
      if(u.pathname==='/billing')return send(res,200,billingScreen(u,records));
-     if(u.pathname==='/guide')return send(res,200,persistent
-      ? shell('guide','Inventory help','TC - Living Inventory',
-        '<section class="panel body"><p>Workbook records are loaded from PostgreSQL. Imported partial records retain their original values. Select a fulfillment route when it is known. Save validates the record before writing. Reload a record if another session changed it.</p><p>License keys remain in the source workbook. Reviewed billing links record a human review.</p></section>')
-      : guide());
+     if(u.pathname==='/guide')return send(res,200,guide(persistent));
      if(u.pathname==='/record'){
        const id=u.searchParams.get('id'),cat=u.searchParams.get('cat');
        if(id){const r=records.find(r=>r.id===id);return r?send(res,200,recordScreen(r,[],false,await customerDirectory.list())):issue(res,404,'Sample record not found.');}
