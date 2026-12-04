@@ -1022,8 +1022,12 @@ function filterRecords(records,{category,q,status,stock='',sort='',dir='asc'}){
 }
 function statusOptions(curr,all=false){return (all?'<option value="">All statuses</option>':'')+FLOW.map(k=>'<option value="'+k+'"'+(k===curr?' selected':'')+'>'+esc(STATUS[k][0])+'</option>').join('');}
 const FULFILLMENT_LABELS = {office:'Office stock', direct:'Direct to remote worker'};
-const ROW_STATUS_TONES = {'3':'inventory', '5':'processing', '7':'invoiced'};
 const ROW_STATUS_COLORS = {inventory:'Green', processing:'Yellow', invoiced:'White'};
+function rowStatusTone(status) {
+ const label = STATUS[status]?.[0] || status;
+ const tone = String(label ?? '').trim().toLowerCase();
+ return Object.hasOwn(ROW_STATUS_COLORS,tone)?tone:'';
+}
 const PURCHASE_COLUMNS = [
  {id:'routing',label:'Fulfillment route',primary:true,value:r=>FULFILLMENT_LABELS[r.routing]||'Unclassified'},
  {id:'ticket',label:'Ticket reference',value:r=>r.ticket},
@@ -1052,7 +1056,7 @@ function listScreen(view,u,records){
    return '<th scope="col" data-column="'+c.id+'"'+(sorted?' aria-sort="'+(dir==='asc'?'ascending':'descending')+'"':'')+' title="Grid column '+c.id+'">'+(isSecret(c)?esc(c.label):'<a href="'+esc(url)+'">'+esc(c.label)+(sorted?(dir==='asc'?' ↑':' ↓'):'')+'</a>')+'</th>';
  }).join('')+purchaseColumns.filter(c=>!c.primary).map(purchaseHead).join('');
  const body=rows.map(r=>{
-   const tone=ROW_STATUS_TONES[r.status];
+   const tone=rowStatusTone(r.status);
    return '<tr'+(tone?' data-status-tone="'+tone+'"':'')+'><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+purchaseColumns.filter(c=>c.primary).map(c=>purchaseCell(r,c)).join('')+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+purchaseColumns.filter(c=>!c.primary).map(c=>purchaseCell(r,c)).join('')+'</tr>';
  }).join('') || '<tr><td class="empty" colspan="'+(cols.length+purchaseColumns.length+1)+'">No matching sample records.</td></tr>';
  return shell(view,viewName(view),view==='hardware'?'Find and update purchases in the spreadsheet-style grid.':'Track renewals and compare actual usage with billed quantities.',banner(u)+cards+'<section class="panel">'+links+'<div class="panel-head"><h2>'+esc(cat)+' <span class="count">'+rows.length+' rows</span></h2>'+filter+'</div><div class="table-wrap" role="region" tabindex="0" aria-label="'+esc(cat)+' scrollable grid"><table aria-label="'+esc(cat)+' records"><thead><tr><th scope="col" class="sticky">Record</th>'+heads+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="footnote">Click a heading to sort. Drag headings to reorder, drag their right edges to resize, or use Fields to show and hide columns. Display choices are saved in this browser.</p></section>','<a class="button primary" href="'+esc(route('/record',{cat}))+'">+ Add sample record</a>');
@@ -1166,8 +1170,8 @@ function guide(persistent){
  const hardware=CATEGORIES.filter(category=>category!==SUBS).map(category=>section(category,SCHEMA[category].map(c=>c.label))).join('');
  const billing=['Record','Category','Route','Ticket','Agreement','Invoice references','Committed','Consumed','Billed','Usage delta','Check'];
  const statuses=FLOW.map(code=>{
-   const [name,description]=STATUS[code], color=ROW_STATUS_COLORS[ROW_STATUS_TONES[code]];
-   return '<dt>'+esc(name)+(color?' <span class="glossary-color" data-color="'+ROW_STATUS_TONES[code]+'">'+color+' row</span>':'')+'</dt><dd>'+esc(description)+'</dd>';
+   const [name,description]=STATUS[code], tone=rowStatusTone(code), color=ROW_STATUS_COLORS[tone];
+   return '<dt>'+esc(name)+(color?' <span class="glossary-color" data-color="'+tone+'">'+color+' row</span>':'')+'</dt><dd>'+esc(description)+'</dd>';
  }).join('');
  const intro='<p>Use <strong>Edit</strong> to work in the grid. Open <strong>Fields</strong> to show columns such as Ticket reference and Customer note. <strong>Save</strong> applies changes to the row.</p>';
  const dataNote=persistent?'Imported workbook entries may have blank fields. Use the original purchase or billing record to verify a value before filling it in.':'This demo uses sample records. Edits reset when the app restarts.';
