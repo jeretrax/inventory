@@ -38,9 +38,9 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
       const ops = {'Ticket':'ticket','Agreement':'agreement','Route':'routing','Committed':'committed','Consumed':'consumed','Billed':'billed','Check':'billingChecked'};
       for (const header of table.tHead.rows[0].cells) {
         const id = header.dataset.column, cell = cells.get(id);
-        if (!cell || cell.hidden || id === 'record') continue;
+        if (!cell || id === 'record') continue;
         const label = header.querySelector('a')?.textContent.replace(/\s*[↑↓]$/, '').trim() || header.childNodes[0]?.textContent.trim();
-        const name = billing ? ops[label] : label === 'Status' ? 'status' : label === 'Bill to' && source.elements.namedItem('billToCustomerId') ? 'billToCustomerId' : 'f_' + id;
+        const name = header.dataset.recordField || (billing ? ops[label] : label === 'Status' ? 'status' : label === 'Bill to' && source.elements.namedItem('billToCustomerId') ? 'billToCustomerId' : 'f_' + id);
         const original = name && source.elements.namedItem(name);
         if (!original || original.disabled || original.readOnly) continue;
         const control = original.cloneNode(true); control.value = original.value;
@@ -86,14 +86,16 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
           const html = await result.text();
           if (result.ok && result.redirected) { activeEdit = null; location.reload(); return; }
           const errorDoc = new DOMParser().parseFromString(html, 'text/html');
-          const error = errorDoc.querySelector('[role="alert"]')?.textContent.trim();
+          const alert = errorDoc.querySelector('[role="alert"]');
+          const errors = [...(alert?.querySelectorAll('li') || [])].map(item => item.textContent.trim());
+          const error = errors.length ? errors.join(' ') : alert?.textContent.trim();
           if (result.status === 409) throw new Error('This record changed in another session. Your entries remain here. Cancel and reopen the row to review the latest version before saving.');
           throw new Error(error || 'The row was not confirmed saved. Check your sign-in or connection, then reopen the record to verify before retrying.');
         } catch (error) { notify(error.message, true); }
         finally { edit.saving = false; save.disabled = cancel.disabled = false; edit.controls.forEach(x => { x.control.disabled = false; }); }
       });
       notify('Editing ' + meta.id + '. Tab moves between cells. Save commits this row; Cancel or Escape discards edits. '+(source.elements.namedItem('billToCustomerId')?.disabled?' Bill to requires the customer directory connection.':''));
-      edit.controls[0]?.control.focus();
+      edit.controls.find(({control}) => !control.closest('td').hidden)?.control.focus();
     } catch (error) { for(const [cell,children] of edit.originals){cell.replaceChildren(...children);cell.classList.remove('inline-cell');}row.classList.remove('inline-editing');edit.form?.remove(); activeEdit = null; notify(error.message, true); }
   });
   document.addEventListener('click', event => {

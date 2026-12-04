@@ -1021,6 +1021,15 @@ function filterRecords(records,{category,q,status,stock='',sort='',dir='asc'}){
  });
 }
 function statusOptions(curr,all=false){return (all?'<option value="">All statuses</option>':'')+FLOW.map(k=>'<option value="'+k+'"'+(k===curr?' selected':'')+'>'+esc(STATUS[k][0])+'</option>').join('');}
+const FULFILLMENT_LABELS = {office:'Office stock', direct:'Direct to remote worker'};
+const PURCHASE_COLUMNS = [
+ {id:'routing',label:'Fulfillment route',primary:true,value:r=>FULFILLMENT_LABELS[r.routing]||'Unclassified'},
+ {id:'ticket',label:'Ticket reference',value:r=>r.ticket},
+ {id:'agreement',label:'Agreement reference',value:r=>r.agreement},
+ {id:'customerRef',label:'Customer reference',value:r=>r.customerRef},
+ {id:'customerNote',label:'Customer note',value:r=>r.customerNote},
+ {id:'billingChecked',label:'Invoice reviewed',value:r=>r.billingChecked?'Yes':'No'}
+];
 function listScreen(view,u,records){
  const p='/'+view, cat=view==='subscriptions'?SUBS:CATEGORIES.slice(0,-1).includes(u.searchParams.get('cat'))?u.searchParams.get('cat'):CATEGORIES[0];
  const q=(u.searchParams.get('q')||'').slice(0,120), status=u.searchParams.get('status')||'', stock=view==='hardware'&&u.searchParams.get('stock')==='1'?'1':'';
@@ -1033,11 +1042,14 @@ function listScreen(view,u,records){
    [['Subscriptions',sub.length,'Sample subscription records'],['Usage variances',sub.filter(r=>qtyDelta(r)!==null&&qtyDelta(r)!==0).length,'Actual usage minus billed'],['Needs review',sub.filter(r=>!r.billingChecked).length,'Check agreement and invoice links']];
  const cards='<div class="metrics">'+metrics.map(([label,n,help])=>'<div class="metric"><p class="subtle">'+esc(label)+'</p><b>'+n+'</b><p class="subtle">'+esc(help)+'</p></div>').join('')+'</div>';
  const filter='<form class="filters" method="get" action="'+p+'"><input type="hidden" name="cat" value="'+esc(cat)+'"><label>Search<input name="q" type="search" maxlength="120" value="'+esc(q)+'"></label><label>Status<select name="status">'+statusOptions(status,true)+'</select></label>'+(view==='hardware'?'<label><input type="checkbox" name="stock" value="1"'+(stock?' checked':'')+'> In stock only</label>':'')+'<button class="button">Apply</button><a class="button" href="'+esc(route(p,{cat}))+'">Reset</a></form>';
- const heads=cols.map(c=>{
+ const purchaseColumns=view==='hardware'?PURCHASE_COLUMNS:[];
+ const purchaseHead=c=>'<th scope="col" data-column="'+c.id+'" data-record-field="'+c.id+'" '+(c.primary?'data-grid-front':'data-grid-optional')+'>'+esc(c.label)+'</th>';
+ const purchaseCell=(r,c)=>'<td class="clip" data-column="'+c.id+'">'+esc(c.value(r)||'—')+'</td>';
+ const heads=purchaseColumns.filter(c=>c.primary).map(purchaseHead).join('')+cols.map(c=>{
    const sorted=sort===c.id&&!isSecret(c), url=route(p,{cat,q,status,stock,sort:c.id,dir:sorted&&dir==='asc'?'desc':'asc'});
    return '<th scope="col" data-column="'+c.id+'"'+(sorted?' aria-sort="'+(dir==='asc'?'ascending':'descending')+'"':'')+' title="Grid column '+c.id+'">'+(isSecret(c)?esc(c.label):'<a href="'+esc(url)+'">'+esc(c.label)+(sorted?(dir==='asc'?' ↑':' ↓'):'')+'</a>')+'</th>';
- }).join('');
- const body=rows.map(r=>'<tr><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+'</tr>').join('') || '<tr><td class="empty" colspan="'+(cols.length+1)+'">No matching sample records.</td></tr>';
+ }).join('')+purchaseColumns.filter(c=>!c.primary).map(purchaseHead).join('');
+ const body=rows.map(r=>'<tr><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+purchaseColumns.filter(c=>c.primary).map(c=>purchaseCell(r,c)).join('')+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+purchaseColumns.filter(c=>!c.primary).map(c=>purchaseCell(r,c)).join('')+'</tr>').join('') || '<tr><td class="empty" colspan="'+(cols.length+purchaseColumns.length+1)+'">No matching sample records.</td></tr>';
  return shell(view,viewName(view),view==='hardware'?'Find and update purchases in the spreadsheet-style grid.':'Track renewals and compare actual usage with billed quantities.',banner(u)+cards+'<section class="panel">'+links+'<div class="panel-head"><h2>'+esc(cat)+' <span class="count">'+rows.length+' rows</span></h2>'+filter+'</div><div class="table-wrap" role="region" tabindex="0" aria-label="'+esc(cat)+' scrollable grid"><table aria-label="'+esc(cat)+' records"><thead><tr><th scope="col" class="sticky">Record</th>'+heads+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="footnote">Click a heading to sort. Drag headings to reorder, drag their right edges to resize, or use Fields to show and hide columns. Display choices are saved in this browser.</p></section>','<a class="button primary" href="'+esc(route('/record',{cat}))+'">+ Add sample record</a>');
 }
 function billToSelect(r,c,directory){

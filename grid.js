@@ -18,8 +18,11 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
   const key = 'inventory-grid-v1:' + location.pathname.replace(/\/$/, '/hardware') + ':' + (table.getAttribute('aria-label') || 'billing');
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
-  let order = ['record', ...new Set([...(Array.isArray(saved?.order) ? saved.order : []), ...defaults].filter(id => known.has(id) && id !== 'record'))];
-  let hidden = new Set((Array.isArray(saved?.hidden) ? saved.hidden : []).filter(id => known.has(id) && id !== 'record'));
+  const savedOrder = Array.isArray(saved?.order) ? saved.order : [];
+  const newFront = columns.filter(c => c.cell.hasAttribute('data-grid-front') && !savedOrder.includes(c.id)).map(c => c.id);
+  const optional = columns.filter(c => c.cell.hasAttribute('data-grid-optional')).map(c => c.id);
+  let order = ['record', ...new Set([...newFront, ...savedOrder, ...defaults].filter(id => known.has(id) && id !== 'record'))];
+  let hidden = new Set([...(Array.isArray(saved?.hidden) ? saved.hidden : []), ...optional.filter(id => !savedOrder.includes(id))].filter(id => known.has(id) && id !== 'record'));
   const widths = Object.fromEntries(columns.map(c => [c.id, Number.isFinite(saved?.widths?.[c.id]) ? Math.max(64, Math.min(600, saved.widths[c.id])) : c.width]));
   const colgroup = document.createElement('colgroup');
   for (const c of columns) { c.col = document.createElement('col'); colgroup.append(c.col); }
@@ -79,7 +82,7 @@ document.querySelectorAll('.table-wrap table').forEach(table => {
   }
   function action(label, fn) { const button = document.createElement('button'); button.type = 'button'; button.className = 'button'; button.textContent = label; button.addEventListener('click', fn); actions.append(button); }
   action('Show all', () => { hidden.clear(); render(); persist(); });
-  action('Reset layout', () => { order = [...defaults]; hidden.clear(); for (const c of columns) widths[c.id] = c.width; render(); persist(); announce('Default column layout restored.'); });
+  action('Reset layout', () => { order = [...defaults]; hidden = new Set(optional); for (const c of columns) widths[c.id] = c.width; render(); persist(); announce('Default column layout restored.'); });
   for (const c of columns) {
     const th = c.cell;
     th.dataset.column = c.id;
