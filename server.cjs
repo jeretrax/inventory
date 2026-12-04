@@ -1022,6 +1022,7 @@ function filterRecords(records,{category,q,status,stock='',sort='',dir='asc'}){
 }
 function statusOptions(curr,all=false){return (all?'<option value="">All statuses</option>':'')+FLOW.map(k=>'<option value="'+k+'"'+(k===curr?' selected':'')+'>'+esc(STATUS[k][0])+'</option>').join('');}
 const FULFILLMENT_LABELS = {office:'Office stock', direct:'Direct to remote worker'};
+const ROW_STATUS_TONES = {'3':'inventory', '5':'processing', '7':'invoiced'};
 const PURCHASE_COLUMNS = [
  {id:'routing',label:'Fulfillment route',primary:true,value:r=>FULFILLMENT_LABELS[r.routing]||'Unclassified'},
  {id:'ticket',label:'Ticket reference',value:r=>r.ticket},
@@ -1049,7 +1050,10 @@ function listScreen(view,u,records){
    const sorted=sort===c.id&&!isSecret(c), url=route(p,{cat,q,status,stock,sort:c.id,dir:sorted&&dir==='asc'?'desc':'asc'});
    return '<th scope="col" data-column="'+c.id+'"'+(sorted?' aria-sort="'+(dir==='asc'?'ascending':'descending')+'"':'')+' title="Grid column '+c.id+'">'+(isSecret(c)?esc(c.label):'<a href="'+esc(url)+'">'+esc(c.label)+(sorted?(dir==='asc'?' ↑':' ↓'):'')+'</a>')+'</th>';
  }).join('')+purchaseColumns.filter(c=>!c.primary).map(purchaseHead).join('');
- const body=rows.map(r=>'<tr><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+purchaseColumns.filter(c=>c.primary).map(c=>purchaseCell(r,c)).join('')+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+purchaseColumns.filter(c=>!c.primary).map(c=>purchaseCell(r,c)).join('')+'</tr>').join('') || '<tr><td class="empty" colspan="'+(cols.length+purchaseColumns.length+1)+'">No matching sample records.</td></tr>';
+ const body=rows.map(r=>{
+   const tone=ROW_STATUS_TONES[r.status];
+   return '<tr'+(tone?' data-status-tone="'+tone+'"':'')+'><th scope="row" class="sticky"><a class="button" href="'+esc(route('/record',{id:r.id}))+'">Edit '+esc(r.id)+'</a></th>'+purchaseColumns.filter(c=>c.primary).map(c=>purchaseCell(r,c)).join('')+cols.map(c=>'<td class="clip" data-column="'+c.id+'">'+(c.label==='Status'?statusBadge(r.status):displayVal(r,c)?esc(displayVal(r,c)):'<span class="subtle">—</span>')+'</td>').join('')+purchaseColumns.filter(c=>!c.primary).map(c=>purchaseCell(r,c)).join('')+'</tr>';
+ }).join('') || '<tr><td class="empty" colspan="'+(cols.length+purchaseColumns.length+1)+'">No matching sample records.</td></tr>';
  return shell(view,viewName(view),view==='hardware'?'Find and update purchases in the spreadsheet-style grid.':'Track renewals and compare actual usage with billed quantities.',banner(u)+cards+'<section class="panel">'+links+'<div class="panel-head"><h2>'+esc(cat)+' <span class="count">'+rows.length+' rows</span></h2>'+filter+'</div><div class="table-wrap" role="region" tabindex="0" aria-label="'+esc(cat)+' scrollable grid"><table aria-label="'+esc(cat)+' records"><thead><tr><th scope="col" class="sticky">Record</th>'+heads+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="footnote">Click a heading to sort. Drag headings to reorder, drag their right edges to resize, or use Fields to show and hide columns. Display choices are saved in this browser.</p></section>','<a class="button primary" href="'+esc(route('/record',{cat}))+'">+ Add sample record</a>');
 }
 function billToSelect(r,c,directory){

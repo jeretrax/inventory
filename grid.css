@@ -24,7 +24,12 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .panel:has(.grid-tools){overflow:visible}
 .inline-message{padding:.45rem .65rem;background:#e9f3ed;color:#224a39;white-space:normal;font-size:.8rem}
 .inline-message.error{margin:0;border-radius:0;background:#fde7e4;color:#772d27}
-.inline-editing td,.inline-editing th{background:#f1f8f3!important}
+.table-wrap tbody tr[data-status-tone="processing"]{--inventory-row-bg:#fff2b2}
+.table-wrap tbody tr[data-status-tone="inventory"]{--inventory-row-bg:#d8efdc}
+.table-wrap tbody tr[data-status-tone="invoiced"]{--inventory-row-bg:#fff}
+.table-wrap tbody tr[data-status-tone] > :is(th,td){background:var(--inventory-row-bg)}
+.table-wrap tbody tr[data-status-tone] .status{background:transparent;color:inherit;padding:0}
+.inline-editing td,.inline-editing th{background:var(--inventory-row-bg,#f1f8f3)!important}
 .inline-input,.inline-cell input[type=search]{width:100%;min-width:0;box-sizing:border-box;padding:.25rem .3rem;border:1px solid #7b9c89;border-radius:.2rem;font:inherit;background:white;color:#182b23}
 .inline-cell input[type=checkbox]{width:auto}
 .inline-cell input[type=search]{margin-bottom:.2rem}
